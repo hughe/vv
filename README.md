@@ -12,8 +12,8 @@ last tab or window has been closed.
     vv --host 0.0.0.0 docs/index.md
     VV_HOST=192.168.1.20 vv notes.md
 
-It merges two earlier tools, [mdv](../mdv/) (markdown viewer) and
-[htv](../htv/) (HTML viewer), into one program.
+It merges two earlier tools, [mdv](https://github.com/hughe/mdv) (markdown viewer) and
+[htv](https://github.com/hughe/htv) (HTML viewer), into one program.
 
 ## How it works
 
