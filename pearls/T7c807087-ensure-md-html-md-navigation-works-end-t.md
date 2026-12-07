@@ -2,9 +2,10 @@
 id: 7c807087
 title: Ensure MD ↔ HTML ↔ MD navigation works end to end
 tags: [vv]
-status: open
+status: closed
 created_at: 2026-12-07T18:49:31Z
 parent: 4af39998
+closed_at: 2026-12-07T18:58:18Z
 slug: ensure-md-html-md-navigation-works-end-t
 ---
 

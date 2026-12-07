@@ -2,9 +2,10 @@
 id: 0ba5aede
 title: Port mdv render.ts as the markdown pipeline
 tags: [vv]
-status: open
+status: closed
 created_at: 2026-12-07T18:49:29Z
 parent: 4af39998
+closed_at: 2026-12-07T18:52:54Z
 slug: port-mdv-render-ts-as-the-markdown-pipel
 ---
 

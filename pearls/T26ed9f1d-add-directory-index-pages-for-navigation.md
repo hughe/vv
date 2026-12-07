@@ -2,9 +2,10 @@
 id: 26ed9f1d
 title: Add directory index pages for navigation
 tags: [vv]
-status: open
+status: closed
 created_at: 2026-12-07T18:49:31Z
 parent: 4af39998
+closed_at: 2026-12-07T18:52:55Z
 slug: add-directory-index-pages-for-navigation
 ---
 

@@ -1,0 +1,302 @@
+import { test, expect } from "@playwright/test";
+import { spawn, ChildProcess, execFileSync } from "child_process";
+import * as http from "http";
+import * as fs from "fs";
+import * as fspath from "path";
+import * as os from "os";
+
+const BIN = fspath.join(__dirname, "..", "dist", "index.js");
+
+// A valid 1x1 transparent PNG.
+const PNG_1PX = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64"
+);
+
+interface ServerHandle {
+  proc: ChildProcess;
+  url: string;
+  readonly stderr: string;
+  exited(timeoutMs?: number): Promise<void>;
+  /** Resolves true if the process is still running after the delay. */
+  stillAliveAfter(ms: number): Promise<boolean>;
+  kill(): void;
+}
+
+function startServer(args: string[], env: Record<string, string> = {}): Promise<ServerHandle> {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(process.execPath, [BIN, ...args], {
+      env: { ...process.env, VV_NO_OPEN: "1", VV_HOST: "", ...env },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stderr = "";
+    let settled = false;
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      proc.kill();
+      reject(err);
+    };
+    const timeout = setTimeout(
+      () => fail(new Error(`server did not start in time; stderr: ${stderr}`)),
+      10_000
+    );
+    proc.stdout!.on("data", (chunk: Buffer) => {
+      const m = chunk.toString().match(/http:\/\/(?:\[[^\]]+\]|[^:/\s]+):\d+\//);
+      if (m && !settled) {
+        settled = true;
+        clearTimeout(timeout);
+        resolve({
+          proc,
+          url: m[0],
+          get stderr() {
+            return stderr;
+          },
+          exited: (timeoutMs = 15_000) =>
+            new Promise((resolveExit, rejectExit) => {
+              const t = setTimeout(() => rejectExit(new Error("server did not exit within timeout")), timeoutMs);
+              proc.once("exit", () => { clearTimeout(t); resolveExit(); });
+            }),
+          stillAliveAfter: (ms) =>
+            new Promise((resolveAlive) => setTimeout(() => resolveAlive(proc.exitCode === null), ms)),
+          kill: () => proc.kill(),
+        });
+      }
+    });
+    proc.stderr!.on("data", (c: Buffer) => { stderr += c.toString(); });
+  });
+}
+
+function makeRepo(files: Record<string, string | Buffer>, opts: { git?: boolean } = {}): string {
+  const dir = fs.mkdtempSync(fspath.join(os.tmpdir(), "vv-test-"));
+  if (opts.git !== false) fs.mkdirSync(fspath.join(dir, ".git"));
+  for (const [rel, content] of Object.entries(files)) {
+    const target = fspath.join(dir, rel);
+    fs.mkdirSync(fspath.dirname(target), { recursive: true });
+    fs.writeFileSync(target, content);
+  }
+  return dir;
+}
+
+function httpGetRaw(port: string, rawPath: string): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: "127.0.0.1", port, path: rawPath, method: "GET" }, (res) => {
+      let body = "";
+      res.on("data", (c) => (body += c));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+const MD_SAMPLE = `---
+title: Note
+tags: [a, b]
+---
+# Sample
+
+| col | val |
+| --- | --- |
+| a   | b   |
+
+- [x] done
+
+\`\`\`ts
+const x: number = 1;
+\`\`\`
+
+\`\`\`mermaid
+graph TD
+    A --> B
+\`\`\`
+`;
+
+test("renders markdown GitHub-style with front matter, highlighting and mermaid", async ({ page }) => {
+  const dir = makeRepo({ "doc.md": MD_SAMPLE, "pic.png": PNG_1PX });
+  const server = await startServer([fspath.join(dir, "doc.md")]);
+  await page.goto(server.url);
+  await expect(page.locator("h1")).toHaveText("Sample");
+  await expect(page.locator("table tbody tr").nth(1).locator("td")).toHaveText(["tags", "a, b"]);
+  await expect(page.locator("li.task-list-item input[checked]")).toHaveCount(1);
+  await expect(page.locator("pre code.hljs.language-ts")).toContainText("const");
+  await expect(page.locator("pre.mermaid svg")).toBeVisible({ timeout: 20_000 });
+  await expect(page).toHaveTitle("doc.md - 0m ✓");
+  // Chrome bar is present and not written to disk.
+  await expect(page.locator(".vv-bar a[href='/']")).toHaveCount(1);
+  expect(fs.readFileSync(fspath.join(dir, "doc.md"), "utf8")).not.toContain("vv-bar");
+  server.kill();
+});
+
+test("--no-chrome omits the navigation bar", async ({ page }) => {
+  const dir = makeRepo({ "doc.md": "# hi" });
+  const server = await startServer([fspath.join(dir, "doc.md"), "--no-chrome"]);
+  await page.goto(server.url);
+  await expect(page.locator("h1")).toHaveText("hi");
+  await expect(page.locator(".vv-bar")).toHaveCount(0);
+  server.kill();
+});
+
+test("serves HTML with reload script and chrome injected, plus assets from the git root", async ({ page }) => {
+  const dir = makeRepo({
+    "assets/logo.png": PNG_1PX,
+    "docs/deep/page.html": '<!doctype html><html><head><title>123456789012345678901234567890</title></head><body><h1 id="t">Hello vv</h1><img id="img" src="../../assets/logo.png"></body></html>',
+  });
+  const file = fspath.join(dir, "docs/deep/page.html");
+  const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
+  fs.utimesSync(file, fiveMinutesAgo, fiveMinutesAgo);
+  const server = await startServer([file]);
+  await page.goto(server.url);
+  await expect(page.locator("#t")).toHaveText("Hello vv");
+  await expect(page).toHaveTitle("1234567890123456789012345 - 5m ✓");
+  expect(await page.locator("script[data-vv]").count()).toBe(1);
+  expect(await page.locator(".vv-bar a[href='/docs/']").count()).toBe(1);
+  expect(await page.locator("#img").evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBe(1);
+  expect(fs.readFileSync(file, "utf8")).not.toContain("data-vv");
+  server.kill();
+});
+
+test("navigates markdown -> HTML -> markdown via links and the chrome bar", async ({ page }) => {
+  const dir = makeRepo({
+    "docs/a.md": "# A\n\n[page](b.html) [md](c.md)\n",
+    "docs/b.html": '<html><body><h1 id="t">B</h1><a id="back" href="a.md">back</a></body></html>',
+    "docs/c.md": "# C\n",
+  });
+  const server = await startServer([fspath.join(dir, "docs/a.md")]);
+  await page.goto(server.url);
+  await page.click("text=page");
+  await expect(page.locator("#t")).toHaveText("B");
+  await page.click("#back");
+  await expect(page.locator("h1")).toHaveText("A");
+  // Chrome bar sibling link to another markdown file.
+  await page.click(".vv-bar a[href$='c.md']");
+  await expect(page.locator("h1")).toHaveText("C");
+  // Directory crumb -> listing -> back to a.md.
+  await page.click(".vv-bar a[href='/docs/']");
+  await expect(page.locator("ul li a[href='a.md']")).toBeVisible();
+  await page.click("ul li a[href='a.md']");
+  await expect(page.locator("h1")).toHaveText("A");
+  expect(page.url()).toMatch(/\/docs\/a\.md$/);
+  server.kill();
+});
+
+test("directory listing refreshes when a file is added", async ({ page }) => {
+  const dir = makeRepo({ "docs/a.md": "# A" });
+  const server = await startServer([fspath.join(dir, "docs/a.md")]);
+  await page.goto(server.url + "docs/");
+  await expect(page.locator("h1")).toHaveText("/docs/");
+  await expect(page.locator("li a[href='a.md']")).toBeVisible();
+  fs.writeFileSync(fspath.join(dir, "docs/new.html"), "<html><body>new</body></html>");
+  await expect(page.locator("li a[href='new.html']")).toBeVisible({ timeout: 15_000 });
+  server.kill();
+});
+
+test("markdown page reloads on change; HTML swaps in place keeping scroll", async ({ page, context }) => {
+  const dir = makeRepo({
+    "a.md": "# one\n\nFIRST\n",
+    "b.html": '<!doctype html><html><head><title>one</title></head><body><h1 id="v">one</h1><div style="height:3000px"></div><script>window.__runs=(window.__runs||0)+1</script></body></html>',
+  });
+  const md = fspath.join(dir, "a.md"), html = fspath.join(dir, "b.html");
+  const server = await startServer([md]);
+  await page.goto(server.url);
+  const p2 = await context.newPage();
+  await p2.goto(server.url + "b.html");
+  await expect(p2.locator("#v")).toHaveText("one");
+
+  fs.writeFileSync(md, "# two\n\nSECOND\n");
+  await expect(page.locator("h1")).toHaveText("two", { timeout: 15_000 });
+  await expect(page.locator("text=SECOND")).toBeVisible();
+
+  await p2.evaluate(() => window.scrollTo(0, 1000));
+  fs.writeFileSync(html, '<!doctype html><html><head><title>two</title></head><body><h1 id="v">two</h1><div style="height:3000px"></div><script>window.__runs=(window.__runs||0)+1</script></body></html>');
+  await expect(p2.locator("#v")).toHaveText("two", { timeout: 15_000 });
+  expect(await p2.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(900);
+  expect(await p2.evaluate(() => window.__runs)).toBe(2);
+  server.kill();
+});
+
+test("several files open in tabs; exits only when the last one closes", async ({ page, context }) => {
+  const dir = makeRepo({ "a.md": "# A", "b.html": "<html><body>B</body></html>" });
+  const server = await startServer([fspath.join(dir, "a.md"), fspath.join(dir, "b.html")]);
+  await page.goto(server.url + "a.md");
+  const p2 = await context.newPage();
+  await p2.goto(server.url + "b.html");
+  await expect(p2.locator("body")).toContainText("B");
+  // One of two tabs closes: the server must keep running.
+  await p2.close();
+  expect(await server.stillAliveAfter(4000)).toBe(true);
+  // A new tab opened by hand is tracked and live-reloaded.
+  const p3 = await context.newPage();
+  await p3.goto(server.url + "b.html");
+  fs.writeFileSync(fspath.join(dir, "b.html"), "<html><body>B2</body></html>");
+  await expect(p3.locator("body")).toContainText("B2", { timeout: 15_000 });
+  // Last tab(s) close: the server exits.
+  await page.close();
+  await p3.close();
+  await server.exited();
+});
+
+test("--host / VV_HOST choose the listen host and URL", async ({ page }) => {
+  const dir = makeRepo({ "a.md": "# host" });
+  const s1 = await startServer(["--host=127.0.0.1", fspath.join(dir, "a.md")], { VV_HOST: "localhost" });
+  expect(s1.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\//);
+  s1.kill();
+  const s2 = await startServer([fspath.join(dir, "a.md")], { VV_HOST: "localhost" });
+  expect(s2.url).toMatch(/^http:\/\/localhost:\d+\//);
+  await page.goto(s2.url);
+  await expect(page.locator("h1")).toHaveText("host");
+  s2.kill();
+});
+
+test("/ redirects to the first file, even from a subdirectory", async ({ page }) => {
+  const dir = makeRepo({ "docs/deep/a.md": "# deep" });
+  const server = await startServer([fspath.join(dir, "docs/deep/a.md"), "8123"]);
+  const resp = await page.request.get(server.url, { maxRedirects: 0 });
+  expect(resp.status()).toBe(302);
+  expect(resp.headers()["location"]).toBe("/docs/deep/a.md");
+  server.kill();
+});
+
+test("blocks requests that escape the server root", async () => {
+  const parent = fs.mkdtempSync(fspath.join(os.tmpdir(), "vv-test-"));
+  const dir = fspath.join(parent, "repo");
+  fs.mkdirSync(fspath.join(dir, ".git"), { recursive: true });
+  fs.writeFileSync(fspath.join(dir, "a.md"), "# a");
+  fs.writeFileSync(fspath.join(parent, "secret.md"), "# TOP SECRET");
+  const server = await startServer([fspath.join(dir, "a.md")]);
+  const port = new URL(server.url).port;
+  for (const raw of ["/../secret.md", "/%2e%2e/secret.md", "/..%2fsecret.md", "//../secret.md"]) {
+    const r = await httpGetRaw(port, raw);
+    expect(r.status, raw).toBe(404);
+    expect(r.body, raw).not.toContain("TOP SECRET");
+  }
+  server.kill();
+});
+
+test("falls back to the file's directory (with a warning) when no .git exists", async ({ page }) => {
+  const dir = makeRepo({ "sub/a.md": "# a", "sub/pic.png": PNG_1PX }, { git: false });
+  const server = await startServer([fspath.join(dir, "sub/a.md")]);
+  await page.goto(server.url);
+  await expect(page.locator("h1")).toHaveText("a");
+  expect(server.stderr).toContain("warning");
+  server.kill();
+});
+
+test("one-shot mode (--no-watch) exits after serving without injecting scripts", async ({ page }) => {
+  const dir = makeRepo({ "a.md": "# one-shot", "b.html": "<html><body>b</body></html>" });
+  const server = await startServer([fspath.join(dir, "a.md"), fspath.join(dir, "b.html"), "-n"]);
+  await page.goto(server.url);
+  await expect(page.locator("h1")).toHaveText("one-shot");
+  expect(await page.locator("script[data-vv]").count()).toBe(0);
+  await server.exited();
+});
+
+test("--version and --help", () => {
+  const v = execFileSync(process.execPath, [BIN, "--version"], { encoding: "utf8" });
+  expect(v.trim()).toMatch(/^vv \d+\.\d+\.\d+$/);
+  const h = execFileSync(process.execPath, [BIN, "--help"], { encoding: "utf8" });
+  expect(h).toContain("Usage:");
+  expect(h).toContain("VV_HOST");
+  expect(h).toContain("--no-watch");
+});

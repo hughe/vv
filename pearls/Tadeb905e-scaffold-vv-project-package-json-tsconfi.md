@@ -2,9 +2,10 @@
 id: adeb905e
 title: Scaffold vv/ project (package.json, tsconfig, gitignore, LICENSE)
 tags: [vv]
-status: open
+status: closed
 created_at: 2026-12-07T18:49:29Z
 parent: 4af39998
+closed_at: 2026-12-07T18:51:53Z
 slug: scaffold-vv-project-package-json-tsconfi
 ---
 

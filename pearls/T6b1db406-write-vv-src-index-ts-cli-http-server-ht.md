@@ -2,9 +2,10 @@
 id: 6b1db406
 title: Write vv/src/index.ts CLI + HTTP server (htv server generalised)
 tags: [vv]
-status: open
+status: closed
 created_at: 2026-12-07T18:49:30Z
 parent: 4af39998
+closed_at: 2026-12-07T18:52:54Z
 slug: write-vv-src-index-ts-cli-http-server-ht
 ---
 

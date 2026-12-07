@@ -3,9 +3,10 @@ id: 4136dbb9
 title: "Port htv watch.ts: per-page registration, refcounted watchers, exit when
   all pages gone"
 tags: [vv]
-status: open
+status: closed
 created_at: 2026-12-07T18:49:30Z
 parent: 4af39998
+closed_at: 2026-12-07T18:52:55Z
 slug: port-htv-watch-ts-per-page-registration
 ---
 

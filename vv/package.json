@@ -1,0 +1,33 @@
+{
+  "name": "vv",
+  "version": "1.0.0",
+  "description": "Viewer CLI - renders Markdown and HTML files in a local web server with live reload, navigation between them, and multi-tab support",
+  "main": "dist/index.js",
+  "bin": {
+    "vv": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "tsc && node dist/index.js",
+    "test": "npm run build && playwright test"
+  },
+  "keywords": [
+    "markdown",
+    "html",
+    "viewer",
+    "cli",
+    "live-reload"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "highlight.js": "^11.10.0",
+    "marked": "^15.0.0",
+    "ws": "^8.21.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.59.1",
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.18.1",
+    "typescript": "^5.7.0"
+  }
+}

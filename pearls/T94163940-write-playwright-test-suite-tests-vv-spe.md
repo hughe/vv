@@ -2,9 +2,10 @@
 id: "94163940"
 title: Write Playwright test suite tests/vv.spec.ts and test fixtures
 tags: [vv]
-status: open
+status: closed
 created_at: 2026-12-07T18:49:32Z
 parent: 4af39998
+closed_at: 2026-12-07T18:58:18Z
 slug: write-playwright-test-suite-tests-vv-spe
 ---
 

@@ -3,9 +3,10 @@ id: 42d9cfb2
 title: "Support multiple tabs/windows: open several files, exit only when all
   are closed"
 tags: [vv]
-status: open
+status: closed
 created_at: 2026-12-07T18:49:32Z
 parent: 4af39998
+closed_at: 2026-12-07T18:58:19Z
 slug: support-multiple-tabs-windows-open-sever
 ---
 
