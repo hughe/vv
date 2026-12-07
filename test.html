@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>vv test page</title>
+<style>
+  body { font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 20px; color: #24292f; }
+  #runs { font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>vv test page</h1>
+<p>This is the HTML side of the vv smoke test. It links back to the
+<a href="README.md">README</a>, which is rendered as markdown.</p>
+
+<h2>Script runs</h2>
+<p>The page script has run <span id="runs">0</span> time(s).</p>
+<p>Edit this file while viewing it: the content swaps in place, the
+scroll position is preserved, and the counter above increments.</p>
+
+<div style="height: 2400px; background: linear-gradient(#fff, #eee)"></div>
+<p>You scrolled to the bottom. Edit the file now; the scroll position
+should survive the reload.</p>
+<p><a href="README.md">← Back to the README</a></p>
+
+<script>document.getElementById("runs").textContent = String((window.__runs = (window.__runs || 0) + 1));</script>
+</body>
+</html>

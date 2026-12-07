@@ -229,6 +229,8 @@ test("several files open in tabs; exits only when the last one closes", async ({
   // A new tab opened by hand is tracked and live-reloaded.
   const p3 = await context.newPage();
   await p3.goto(server.url + "b.html");
+  // Wait for the new tab to have registered itself with the server.
+  await expect(p3).toHaveTitle(/^ ?- \d+[mhd] ✓$/);
   fs.writeFileSync(fspath.join(dir, "b.html"), "<html><body>B2</body></html>");
   await expect(p3.locator("body")).toContainText("B2", { timeout: 15_000 });
   // Last tab(s) close: the server exits.

@@ -6,13 +6,14 @@ as they are, pages can link to each other in either direction, every open
 page updates when its file changes, and the server exits by itself once the
 last tab or window has been closed.
 
-    vv README.md
+    vv README.md                 # this file, rendered; links to test.html below
+    vv README.md test.html       # open both in separate tabs
     vv docs/manual.html index.html 8080
     vv --host 0.0.0.0 docs/index.md
     VV_HOST=192.168.1.20 vv notes.md
 
-It merges two earlier tools, [mdv](mdv/) (markdown viewer) and
-[htv](htv/) (HTML viewer), into one program.
+It merges two earlier tools, [mdv](../mdv/) (markdown viewer) and
+[htv](../htv/) (HTML viewer), into one program.
 
 ## How it works
 
@@ -66,6 +67,14 @@ Options:
   -v, --version    Show version
   -h, --help       Show this help
 ```
+
+## Try it out
+
+This README is itself a viewable page. Run `vv README.md`, then click the
+link to [test.html](test.html) (an HTML page with a script and a tall
+section), and follow the link back here. Edit either file in your editor
+to see the page update in place; open more tabs and close them to see
+the server exit only when the last one goes.
 
 ## Install
 

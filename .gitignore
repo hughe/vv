@@ -1,6 +1,7 @@
 # Reference implementations, kept out of the repo (see PROMPT1.md)
 mdv/
 htv/
+vv/
 
 # Node
 node_modules/
