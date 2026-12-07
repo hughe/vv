@@ -6,8 +6,8 @@
  *   and whether a previous git version exists to diff against, watches
  *   the file, and sends {changed} when it changes on disk.
  * - Keeps the page title as the document's own and updates the
- *   navigation bar's age field with the time since the file changed plus
- *   websocket status, e.g. "Δ 5m ✓".
+ *   navigation bar's age field ("Δ 5m") and the traffic light next to
+ *   it (green while the websocket is connected, red otherwise).
  * - On change, fetches the new HTML and swaps it in place (replacing
  *   documentElement), preserving the scroll position. Scripts adopted
  *   from a DOMParser document never execute, so they are recreated.
@@ -53,8 +53,10 @@ export const CLIENT_SCRIPT = `
 
   function updateTitle() {
     document.title = originalTitle;
-    var age = q("age") || document.querySelector(".vv-bar .vv-age");
-    if (age) age.textContent = "\\u0394 " + ageText() + " " + (socketOpen ? "\\u2713" : "\\u2717");
+    var age = q("agetext");
+    if (age) age.textContent = "\\u0394 " + ageText();
+    var light = q("light");
+    if (light) light.className = socketOpen ? "vv-light" : "vv-light vv-off";
   }
 
   /** Reflect the diff state in the bar's buttons. */

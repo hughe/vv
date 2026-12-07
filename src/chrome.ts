@@ -11,7 +11,7 @@ export interface BarState {
 }
 
 /** CSS + markup for the navigation bar; kept inline so it works on any page. */
-const CHROME_STYLE = `<style data-vv="style">.vv-bar{position:fixed;top:8px;left:8px;z-index:2147483647;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;background:#24292f;color:#fff;padding:6px 10px;border-radius:6px;max-width:calc(100vw - 16px);box-shadow:0 1px 4px rgba(0,0,0,.4)}.vv-bar a{color:#8ab4f8;text-decoration:none;margin-right:8px;white-space:nowrap}.vv-bar a:hover{text-decoration:underline}.vv-bar .vv-crumb{color:#bbb;margin-right:8px}.vv-bar .vv-age{margin-left:12px;padding-left:12px;border-left:1px solid #555;color:#ddd;font-variant-numeric:tabular-nums}.vv-bar .vv-btn{appearance:none;-webkit-appearance:none;border:0;background:transparent;color:#fff;padding:0;margin:0 0 0 8px;width:18px;height:18px;line-height:1;vertical-align:middle;cursor:pointer;display:inline-flex;align-items:center}.vv-bar .vv-btn:first-of-type{width:30px;justify-content:flex-end;margin-left:12px;padding-left:12px;border-left:1px solid #555}.vv-bar .vv-btn svg{width:18px;height:18px;flex:none;display:block}.vv-bar .vv-btn+.vv-btn{margin-left:4px}.vv-bar .vv-btn:disabled{opacity:.35;cursor:default}.vv-bar .vv-btn.vv-on{color:#8ab4f8}.vv-bar .vv-btn.vv-stale{color:#f0b72f}.vv-bar .vv-label{margin-left:6px;color:#ddd;font-size:12px;vertical-align:middle}
+const CHROME_STYLE = `<style data-vv="style">.vv-bar{position:fixed;top:8px;left:8px;z-index:2147483647;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;background:#24292f;color:#fff;padding:6px 10px;border-radius:6px;max-width:calc(100vw - 16px);box-shadow:0 1px 4px rgba(0,0,0,.4)}.vv-bar a{color:#8ab4f8;text-decoration:none;margin-right:8px;white-space:nowrap}.vv-bar a:hover{text-decoration:underline}.vv-bar .vv-crumb{color:#bbb;margin-right:8px}.vv-bar .vv-age{margin-left:12px;padding-left:12px;border-left:1px solid #555;color:#ddd;font-variant-numeric:tabular-nums}.vv-bar .vv-light{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:7px;vertical-align:-1px;background:#2ecc40;box-shadow:0 0 0 1px rgba(0,0,0,.25)}.vv-bar .vv-light.vv-off{background:#ff4136}.vv-bar .vv-btn{appearance:none;-webkit-appearance:none;border:0;background:transparent;color:#fff;padding:0;margin:0 0 0 8px;width:18px;height:18px;line-height:1;vertical-align:middle;cursor:pointer;display:inline-flex;align-items:center}.vv-bar .vv-btn:first-of-type{width:30px;justify-content:flex-end;margin-left:12px;padding-left:12px;border-left:1px solid #555}.vv-bar .vv-btn svg{width:18px;height:18px;flex:none;display:block}.vv-bar .vv-btn+.vv-btn{margin-left:4px}.vv-bar .vv-btn:disabled{opacity:.35;cursor:default}.vv-bar .vv-btn.vv-on{color:#8ab4f8}.vv-bar .vv-btn.vv-stale{color:#f0b72f}.vv-bar .vv-label{margin-left:6px;color:#ddd;font-size:12px;vertical-align:middle}
 ins.vdd-added{background:#b5f2c0;text-decoration:none}del.vdd-removed{background:#fbc2c4;color:#8a1c1c}.vdd-added{background:#b5f2c0}.vdd-removed{background:#fbc2c4}.vdd-modified{background:#fff1b8}</style>`;
 
 const VIEWABLE = new Set([".md", ".markdown", ".html", ".htm"]);
@@ -23,7 +23,8 @@ function urlPathFor(root: string, target: string): string {
 /**
  * Build a small floating navigation bar: breadcrumb directory links (each
  * directory is a listing page of the files there), ending with the file's age
- * ("Δ 2m"), which the client script keeps up to date. Returns an HTML
+ * ("Δ 2m") and a green/red traffic light for the live-reload connection,
+ * both kept up to date by the client script. Returns an HTML
  * fragment that is injected right after <body>.
  */
 export function renderChrome(root: string, absFile: string, state: BarState): string {
@@ -46,7 +47,7 @@ export function renderChrome(root: string, absFile: string, state: BarState): st
   } catch {
     /* keep "now" */
   }
-  return `${CHROME_STYLE}<div class="vv-bar" data-vv="bar">${crumbs.join("")}<span class="vv-age" title="Time since the file last changed">Δ ${ageText(mtimeMs)}</span>${
+  return `${CHROME_STYLE}<div class="vv-bar" data-vv="bar">${crumbs.join("")}<span class="vv-age" title="Time since the file last changed"><span data-vv="agetext">Δ ${ageText(mtimeMs)}</span><span class="vv-light vv-off" data-vv="light"></span></span>${
     renderBarButtons(state)
   }<span class="vv-label" data-vv="difflabel"></span></div>`;
 }

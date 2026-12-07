@@ -40,8 +40,9 @@ It merges two earlier tools, [mdv](../mdv/) (markdown viewer) and
   re-running the page's scripts.
 - **Navigation:** every viewed page gets a small floating bar with a
   breadcrumb (each directory is a clickable **listing page** of the
-  `.md` and `.html` files there) and the file's age and websocket status,
-  e.g. `Δ 5m ✓`. Links inside your files work too — a markdown file can link
+  `.md` and `.html` files there), the file's age (`Δ 5m`) and a traffic
+  light that is green while live reload is connected and red when not.
+  Links inside your files work too — a markdown file can link
   to an HTML page and back, because everything is served from the same
   root. `--no-chrome` turns the bar off.
 - **Diff against git:** if the viewed file is tracked in git and an

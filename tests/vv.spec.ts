@@ -123,7 +123,7 @@ test("renders markdown GitHub-style with front matter, highlighting and mermaid"
   await expect(page.locator("pre code.hljs.language-ts")).toContainText("const");
   await expect(page.locator("pre.mermaid svg")).toBeVisible({ timeout: 20_000 });
   await expect(page).toHaveTitle("doc.md");
-  await expect(page.locator(".vv-bar .vv-age")).toHaveText("Δ 0m ✓");
+  await expect(page.locator(".vv-bar .vv-age")).toHaveText("Δ 0m");
   // Chrome bar is present and not written to disk.
   await expect(page.locator(".vv-bar a[href='/']")).toHaveCount(1);
   expect(fs.readFileSync(fspath.join(dir, "doc.md"), "utf8")).not.toContain("vv-bar");
@@ -151,7 +151,11 @@ test("serves HTML with reload script and chrome injected, plus assets from the g
   await page.goto(server.url);
   await expect(page.locator("#t")).toHaveText("Hello vv");
   await expect(page).toHaveTitle("123456789012345678901234567890");
-  await expect(page.locator(".vv-bar .vv-age")).toHaveText("Δ 5m ✓");
+  await expect(page.locator("[data-vv=agetext]")).toHaveText("Δ 5m");
+  await expect(page.locator("[data-vv=light]")).toHaveClass(/^vv-light$/);
+  // Disconnected: the light turns red.
+  server.kill();
+  await expect(page.locator("[data-vv=light]")).toHaveClass(/vv-off/);
   expect(await page.locator("script[data-vv]").count()).toBe(1);
   await expect(page.locator(".vv-bar a[href='/docs/']")).toHaveCount(1);
   expect(await page.locator("#img").evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBe(1);
@@ -232,7 +236,7 @@ test("several files open in tabs; exits only when the last one closes", async ({
   const p3 = await context.newPage();
   await p3.goto(server.url + "b.html");
   // Wait for the new tab to have registered itself with the server.
-  await expect(p3.locator(".vv-bar .vv-age")).toHaveText(/^Δ \d+[mhd] ✓$/);
+  await expect(p3.locator(".vv-bar .vv-age")).toHaveText(/^Δ \d+[mhd]$/);
   fs.writeFileSync(fspath.join(dir, "b.html"), "<html><body>B2</body></html>");
   await expect(p3.locator("body")).toContainText("B2", { timeout: 15_000 });
   // Last tab(s) close: the server exits.
