@@ -2,9 +2,10 @@
 id: 4af39998
 title: "Epic: merge mdv and htv into a single viewer called vv"
 tags: [vv, epic]
-status: open
+status: closed
 created_at: 2026-12-07T18:49:18Z
 priority: 1
+closed_at: 2026-12-07T18:58:28Z
 slug: epic-merge-mdv-and-htv-into-a-single-vie
 ---
 
@@ -68,3 +69,19 @@ program, **`vv`**, living in a new top-level `vv/` directory in this repo.
 # Tasks (children)
 
 Ordered; each is small and independently testable. See the child pearls.
+
+# Outcome (2026-12-07)
+
+`vv` is implemented in `vv/` and committed; `npm test` is green (13 Playwright tests).
+
+## Requirements → evidence
+- View either kind: `.md`/`.markdown` rendered via mdv's pipeline; `.html`/`.htm` served raw with injected script; anything else streamed. Tests: "renders markdown…", "serves HTML…".
+- Live reload: single shared client script (`inject.ts`, htv's in-place swap with scroll preservation) is used for **both** kinds — markdown pages swap instead of full-reload, so mermaid/hljs scripts re-run. Test: "markdown page reloads on change; HTML swaps in place".
+- Navigate MD ↔ HTML: same server root, so links work both ways; plus a floating nav bar (breadcrumb + sibling `.md`/`.html` links, `--no-chrome` to disable) and directory-listing pages (`/docs/`) that refresh when files are added. Tests: "navigates markdown -> HTML -> markdown…", "directory listing refreshes…".
+- Multiple tabs/windows: `vv a.md b.html` opens a tab per file; extra tabs by hand are tracked; watchers are per-file and refcounted. Test: "several files open in tabs…".
+- Exit only when all are gone: 3s grace after the last websocket closes. Test: closes one tab (server alive after 4s), closes the rest (server exits).
+
+## Deviations from the plan
+- Markdown pages use htv's swap script rather than mdv's `location.reload()` (one script, better UX).
+- Directory listings watch their directory so they refresh live (added to `watch.ts`).
+- `--no-chrome` flag added.

@@ -2,9 +2,10 @@
 id: 736d7974
 title: Final review, build green, tag v1.0.0, update epic with outcome
 tags: [vv]
-status: open
+status: closed
 created_at: 2026-12-07T18:49:33Z
 parent: 4af39998
+closed_at: 2026-12-07T18:58:27Z
 slug: final-review-build-green-tag-v1-0-0-upda
 ---
 
