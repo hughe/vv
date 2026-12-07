@@ -13,8 +13,7 @@ function urlPathFor(root: string, target: string): string {
 
 /**
  * Build a small floating navigation bar: breadcrumb directory links (each
- * directory is a listing page) plus links to the viewable (.md/.html)
- * files sitting next to the current file, ending with the file's age
+ * directory is a listing page of the files there), ending with the file's age
  * ("Δ 2m"), which the client script keeps up to date. Returns an HTML
  * fragment that is injected right after <body>.
  */
@@ -32,36 +31,13 @@ export function renderChrome(root: string, absFile: string): string {
   }
   crumbs.push(`<span class="vv-crumb">${escapeHtml(parts[parts.length - 1])}</span>`);
 
-  const siblings: string[] = [];
-  let entries: string[] = [];
-  try {
-    entries = fs.readdirSync(path.dirname(absFile)).sort();
-  } catch {
-    /* directory unreadable; no sibling links */
-  }
-  for (const name of entries) {
-    const ext = path.extname(name).toLowerCase();
-    if (!VIEWABLE.has(ext)) continue;
-    const full = path.join(path.dirname(absFile), name);
-    try {
-      if (!fs.statSync(full).isFile()) continue;
-    } catch {
-      continue;
-    }
-    siblings.push(
-      `<a href="${encodeURI(urlPathFor(root, full))}">${escapeHtml(name)}</a>`
-    );
-  }
-
   let mtimeMs = Date.now();
   try {
     mtimeMs = fs.statSync(absFile).mtimeMs;
   } catch {
     /* keep "now" */
   }
-  return `${CHROME_STYLE}<div class="vv-bar" data-vv="bar">${crumbs.join("")}${
-    siblings.length ? `<span class="vv-crumb">|</span>${siblings.join("")}` : ""
-  }<span class="vv-age" title="Time since the file last changed">Δ ${ageText(mtimeMs)}</span></div>`;
+  return `${CHROME_STYLE}<div class="vv-bar" data-vv="bar">${crumbs.join("")}<span class="vv-age" title="Time since the file last changed">Δ ${ageText(mtimeMs)}</span></div>`;
 }
 
 /** "5m", "3h", "2d" — whole minutes/hours/days since mtimeMs. */

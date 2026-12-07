@@ -39,10 +39,9 @@ It merges two earlier tools, [mdv](../mdv/) (markdown viewer) and
   content and swaps it in **in place**, preserving the scroll position and
   re-running the page's scripts.
 - **Navigation:** every viewed page gets a small floating bar with a
-  breadcrumb (each directory is a clickable **listing page** of the `.md`
-  and `.html` files there), links to the viewable files sitting next to
-  the current one, and the file's age and websocket status, e.g.
-  `Δ 5m ✓`. Links inside your files work too — a markdown file can link
+  breadcrumb (each directory is a clickable **listing page** of the
+  `.md` and `.html` files there) and the file's age and websocket status,
+  e.g. `Δ 5m ✓`. Links inside your files work too — a markdown file can link
   to an HTML page and back, because everything is served from the same
   root. `--no-chrome` turns the bar off.
 - **Multiple tabs:** any number of tabs or windows may be open. When

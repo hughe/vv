@@ -171,12 +171,12 @@ test("navigates markdown -> HTML -> markdown via links, the bar and listings", a
   await expect(page.locator("#t")).toHaveText("B");
   await page.click("#back");
   await expect(page.locator("h1")).toHaveText("A");
-  // Bar sibling link to another markdown file.
-  await page.click(".vv-bar a[href$='c.md']");
-  await expect(page.locator("h1")).toHaveText("C");
-  // Bar directory crumb -> listing -> back to a.md.
+  // Bar directory crumb -> listing -> another markdown file.
   await page.click(".vv-bar a[href='/docs/']");
   await expect(page.locator("h1")).toHaveText("/docs/");
+  await page.click("ul li a[href='c.md']");
+  await expect(page.locator("h1")).toHaveText("C");
+  await page.goBack();
   await page.click("ul li a[href='a.md']");
   await expect(page.locator("h1")).toHaveText("A");
   expect(page.url()).toMatch(/\/docs\/a\.md$/);
