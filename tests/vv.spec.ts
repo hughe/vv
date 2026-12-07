@@ -122,13 +122,24 @@ test("renders markdown GitHub-style with front matter, highlighting and mermaid"
   await expect(page.locator("li.task-list-item input[checked]")).toHaveCount(1);
   await expect(page.locator("pre code.hljs.language-ts")).toContainText("const");
   await expect(page.locator("pre.mermaid svg")).toBeVisible({ timeout: 20_000 });
-  await expect(page).toHaveTitle("doc.md - 0m ✓");
-  // Nothing from the viewer is written to the rendered file.
-  expect(fs.readFileSync(fspath.join(dir, "doc.md"), "utf8")).toBe(MD_SAMPLE);
+  await expect(page).toHaveTitle("doc.md");
+  await expect(page.locator(".vv-bar .vv-age")).toHaveText("Δ 0m ✓");
+  // Chrome bar is present and not written to disk.
+  await expect(page.locator(".vv-bar a[href='/']")).toHaveCount(1);
+  expect(fs.readFileSync(fspath.join(dir, "doc.md"), "utf8")).not.toContain("vv-bar");
   server.kill();
 });
 
-test("serves HTML with reload script injected, plus assets from the git root", async ({ page }) => {
+test("--no-chrome omits the navigation bar", async ({ page }) => {
+  const dir = makeRepo({ "doc.md": "# hi" });
+  const server = await startServer([fspath.join(dir, "doc.md"), "--no-chrome"]);
+  await page.goto(server.url);
+  await expect(page.locator("h1")).toHaveText("hi");
+  await expect(page.locator(".vv-bar")).toHaveCount(0);
+  server.kill();
+});
+
+test("serves HTML with reload script and chrome injected, plus assets from the git root", async ({ page }) => {
   const dir = makeRepo({
     "assets/logo.png": PNG_1PX,
     "docs/deep/page.html": '<!doctype html><html><head><title>123456789012345678901234567890</title></head><body><h1 id="t">Hello vv</h1><img id="img" src="../../assets/logo.png"></body></html>',
@@ -139,14 +150,16 @@ test("serves HTML with reload script injected, plus assets from the git root", a
   const server = await startServer([file]);
   await page.goto(server.url);
   await expect(page.locator("#t")).toHaveText("Hello vv");
-  await expect(page).toHaveTitle("1234567890123456789012345 - 5m ✓");
+  await expect(page).toHaveTitle("123456789012345678901234567890");
+  await expect(page.locator(".vv-bar .vv-age")).toHaveText("Δ 5m ✓");
   expect(await page.locator("script[data-vv]").count()).toBe(1);
+  await expect(page.locator(".vv-bar a[href='/docs/']")).toHaveCount(1);
   expect(await page.locator("#img").evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBe(1);
   expect(fs.readFileSync(file, "utf8")).not.toContain("data-vv");
   server.kill();
 });
 
-test("navigates markdown -> HTML -> markdown via links and directory listings", async ({ page }) => {
+test("navigates markdown -> HTML -> markdown via links, the bar and listings", async ({ page }) => {
   const dir = makeRepo({
     "docs/a.md": "# A\n\n[page](b.html) [md](c.md)\n",
     "docs/b.html": '<html><body><h1 id="t">B</h1><a id="back" href="a.md">back</a></body></html>',
@@ -158,12 +171,12 @@ test("navigates markdown -> HTML -> markdown via links and directory listings", 
   await expect(page.locator("#t")).toHaveText("B");
   await page.click("#back");
   await expect(page.locator("h1")).toHaveText("A");
-  // Directory listing -> another markdown file -> back again.
-  await page.goto(server.url + "docs/");
-  await expect(page.locator("h1")).toHaveText("/docs/");
-  await page.click("ul li a[href='c.md']");
+  // Bar sibling link to another markdown file.
+  await page.click(".vv-bar a[href$='c.md']");
   await expect(page.locator("h1")).toHaveText("C");
-  await page.goBack();
+  // Bar directory crumb -> listing -> back to a.md.
+  await page.click(".vv-bar a[href='/docs/']");
+  await expect(page.locator("h1")).toHaveText("/docs/");
   await page.click("ul li a[href='a.md']");
   await expect(page.locator("h1")).toHaveText("A");
   expect(page.url()).toMatch(/\/docs\/a\.md$/);
@@ -219,7 +232,7 @@ test("several files open in tabs; exits only when the last one closes", async ({
   const p3 = await context.newPage();
   await p3.goto(server.url + "b.html");
   // Wait for the new tab to have registered itself with the server.
-  await expect(p3).toHaveTitle(/^ ?- \d+[mhd] ✓$/);
+  await expect(p3.locator(".vv-bar .vv-age")).toHaveText(/^Δ \d+[mhd] ✓$/);
   fs.writeFileSync(fspath.join(dir, "b.html"), "<html><body>B2</body></html>");
   await expect(p3.locator("body")).toContainText("B2", { timeout: 15_000 });
   // Last tab(s) close: the server exits.

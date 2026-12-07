@@ -38,14 +38,15 @@ It merges two earlier tools, [mdv](../mdv/) (markdown viewer) and
   looking at; when one changes, every page viewing it fetches the new
   content and swaps it in **in place**, preserving the scroll position and
   re-running the page's scripts.
-- **Navigation:** links inside your files work both ways — a markdown
-  file can link to an HTML page and back, because everything is served from
-  the same root. Every directory also has a **listing page** (e.g.
-  `/docs/`) showing its `.md` and `.html` files, so you can click your way
-  around without editing links.
-- **Multiple tabs:** any number of tabs or windows may be open. The tab
-  title shows `TITLE - 5m ✓` (original title, file age, websocket status).
-  When every page has been gone for 3 seconds, the server exits.
+- **Navigation:** every viewed page gets a small floating bar with a
+  breadcrumb (each directory is a clickable **listing page** of the `.md`
+  and `.html` files there), links to the viewable files sitting next to
+  the current one, and the file's age and websocket status, e.g.
+  `Δ 5m ✓`. Links inside your files work too — a markdown file can link
+  to an HTML page and back, because everything is served from the same
+  root. `--no-chrome` turns the bar off.
+- **Multiple tabs:** any number of tabs or windows may be open. When
+  every page has been gone for 3 seconds, the server exits.
 - `-n` / `--no-watch` is one-shot mode: nothing is injected and the server
   exits shortly after serving the pages.
 
@@ -61,6 +62,7 @@ Options:
   <file>...        One or more .md, .markdown, .html or .htm files to view.
   [port]           Optional port to listen on (default: 0 = random free port)
   --host <host>    Interface address or hostname (default: VV_HOST or 127.0.0.1)
+  --no-chrome      Do not inject the navigation bar
   -n, --no-watch   One-shot mode: no live reload
   -v, --version    Show version
   -h, --help       Show this help

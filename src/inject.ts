@@ -4,9 +4,9 @@
  * - Opens a websocket back to the server and declares which file the
  *   page is viewing ("hello"). The server returns its modification time,
  *   watches that file, and sends {changed} when it changes on disk.
- * - Replaces the page title with the first 25 Unicode characters of its
- *   original title, the time since the file changed, and websocket status,
- *   e.g. "Original title - 5m ✓".
+ * - Keeps the page title as the document's own and, when the page carries
+ *   the viewer's navigation bar, updates its age field with the time since
+ *   the file changed plus websocket status, e.g. "Δ 5m ✓".
  * - On change, fetches the new HTML and swaps it in place (replacing
  *   documentElement), preserving the scroll position. Scripts adopted
  *   from a DOMParser document never execute, so they are recreated.
@@ -38,9 +38,9 @@ export const CLIENT_SCRIPT = `
   }
 
   function updateTitle() {
-    var title = Array.from(originalTitle).slice(0, 25).join("");
-    document.title = title + " - " + ageText() + " " +
-      (socketOpen ? "✓" : "✗");
+    document.title = originalTitle;
+    var age = document.querySelector(".vv-bar .vv-age");
+    if (age) age.textContent = "\u0394 " + ageText() + " " + (socketOpen ? "\u2713" : "\u2717");
   }
 
   function swap() {

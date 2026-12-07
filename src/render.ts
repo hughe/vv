@@ -156,6 +156,8 @@ export function isHtmlFile(filePath: string): boolean {
 export interface PageOptions {
   /** Inject the live-reload client script (watch mode). */
   watch?: boolean;
+  /** Navigation chrome (breadcrumb + sibling file links) to place at the top. */
+  chrome?: string;
 }
 
 /**
@@ -176,6 +178,7 @@ export function renderPage(
   const script = opts.watch
     ? `<script data-vv="1">${CLIENT_SCRIPT}</script>`
     : "";
+  const chrome = opts.chrome || "";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -215,6 +218,7 @@ export function renderPage(
 </style>
 </head>
 <body>
+${chrome}
 <div class="markdown-body">
 ${body}
 </div>
