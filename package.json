@@ -1,6 +1,6 @@
 {
   "name": "vv",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Viewer CLI - renders Markdown and HTML files in a local web server with live reload, navigation between them, and multi-tab support",
   "main": "dist/index.js",
   "bin": {
