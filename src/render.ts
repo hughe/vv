@@ -4,6 +4,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { escapeHtml } from "./util";
 import { CLIENT_SCRIPT } from "./inject";
+import { externalizeLinks } from "./links";
 
 const marked = new Marked({
   gfm: true,
@@ -174,7 +175,8 @@ export function renderPage(
   title: string,
   opts: PageOptions = {}
 ): string {
-  const body = renderMarkdown(markdown);
+  // Links out of the repo (https://..., mailto:...) open in a new tab.
+  const body = externalizeLinks(renderMarkdown(markdown));
   const script = opts.watch
     ? `<script data-vv="1">${CLIENT_SCRIPT}</script>`
     : "";

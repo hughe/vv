@@ -10,6 +10,7 @@ import { setupWatch } from "./watch";
 import { MIME_TYPES, escapeHtml, resolveUrlPath } from "./util";
 import { buildPageForFile, isHtmlFile, isMarkdownFile, renderPage } from "./render";
 import { findGitVersions, gitShow } from "./git";
+import { externalizeLinks } from "./links";
 import {
   injectChrome,
   renderChrome,
@@ -363,7 +364,7 @@ function main(): void {
 
       if (isHtmlFile(filePath)) {
         const content = await fsp.readFile(filePath, "utf8");
-        let body = content;
+        let body = externalizeLinks(content);
         if (watch) body = injectScript(body);
         if (chrome) body = injectChrome(body, renderChrome(root, filePath, await barState(filePath, content)));
         sendHtml(req, res, body);

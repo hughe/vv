@@ -59,6 +59,10 @@ It merges two earlier tools, [mdv](../mdv/) (markdown viewer) and
   diff is displayed, the page does **not** reload; the **reload button**
   lights up instead and re-runs the diff when clicked. Clicking the diff
   button again returns to the live page.
+- **External links** (absolute URLs such as `https://github.com/…` or
+  `mailto:`) in both markdown and HTML pages are rewritten at serve time to
+  open in a new tab (`target="_blank" rel="noopener"`); relative links stay
+  in the same tab. Links that already set a `target` are left alone.
 - **Multiple tabs:** any number of tabs or windows may be open. When
   every page has been gone for 3 seconds, the server exits.
 - `-n` / `--no-watch` is one-shot mode: nothing is injected and the server
@@ -121,6 +125,7 @@ src/
 ├── render.ts   # markdown -> GitHub-style HTML
 ├── chrome.ts   # navigation bar (breadcrumb, age, diff buttons) and directory listings
 ├── icons.ts    # inline SVG icons (from assets/)
+├── links.ts    # external links open in a new tab
 ├── inject.ts   # the client script injected into pages (websocket, in-place swap, diff mode)
 ├── git.ts      # finds the two git versions to compare
 ├── client/vdd.ts  # browser entry for visual-dom-diff, bundled by esbuild to dist/vdd.js

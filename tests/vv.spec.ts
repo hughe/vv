@@ -417,3 +417,24 @@ test("diff goes stale when the file changes; reload re-diffs; toggle returns to 
   await expect(page.locator("[data-vv=difflabel]")).toHaveText("");
   server.kill();
 });
+
+test("links outside the repo open in a new tab; relative links stay in this one", async ({ page }) => {
+  const dir = makeRepo({
+    "a.md": "# Links\n\n[ext](https://github.com/hughe/vv) [rel](b.html) [anchor](#links)\n",
+    "b.html": '<html><body><a id="e" href="https://example.com/">e</a><a id="r" href="a.md">r</a><a id="t" href="https://example.com/" target="_top">t</a></body></html>',
+  });
+  const server = await startServer([fspath.join(dir, "a.md")]);
+  await page.goto(server.url);
+  await expect(page.locator("a[href='https://github.com/hughe/vv']")).toHaveAttribute("target", "_blank");
+  await expect(page.locator("a[href='https://github.com/hughe/vv']")).toHaveAttribute("rel", /noopener/);
+  await expect(page.locator("a[href='b.html']")).not.toHaveAttribute("target", /.*/);
+  await expect(page.locator("a[href='#links']")).not.toHaveAttribute("target", /.*/);
+
+  await page.goto(server.url + "b.html");
+  await expect(page.locator("#e")).toHaveAttribute("target", "_blank");
+  await expect(page.locator("#r")).not.toHaveAttribute("target", /.*/);
+  await expect(page.locator("#t")).toHaveAttribute("target", "_top");
+  // Never written to disk.
+  expect(fs.readFileSync(fspath.join(dir, "b.html"), "utf8")).not.toContain("_blank");
+  server.kill();
+});
