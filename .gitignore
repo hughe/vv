@@ -1,0 +1,15 @@
+# Reference implementations, kept out of the repo (see PROMPT1.md)
+mdv/
+htv/
+
+# Node
+node_modules/
+dist/
+*.log
+
+# Playwright
+playwright-report/
+test-results/
+
+# OS
+.DS_Store
