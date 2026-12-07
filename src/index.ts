@@ -443,6 +443,16 @@ function main(): void {
     }
   });
 
+  // Ctrl+Z: with a SIGTSTP handler installed the kernel no longer stops
+  // us by default, so pass the stop through: drop the handler, re-raise,
+  // and put it back once the process is continued (`fg`).
+  const suspend = () => {
+    process.removeListener("SIGTSTP", suspend);
+    process.once("SIGCONT", () => process.on("SIGTSTP", suspend));
+    process.kill(process.pid, "SIGTSTP");
+  };
+  process.on("SIGTSTP", suspend);
+
   process.on("SIGINT", () => {
     console.log(`\n${PROGRAM}: shutting down`);
     server.close(() => process.exit(0));
