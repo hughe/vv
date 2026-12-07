@@ -9,12 +9,7 @@ import { CLIENT_SCRIPT, injectScript } from "./inject";
 import { setupWatch } from "./watch";
 import { MIME_TYPES, escapeHtml, resolveUrlPath } from "./util";
 import { buildPageForFile, isHtmlFile, isMarkdownFile } from "./render";
-import {
-  injectChrome,
-  renderChrome,
-  renderDirectoryListing,
-  renderListingPage,
-} from "./chrome";
+import { renderDirectoryListing, renderListingPage } from "./chrome";
 
 const PROGRAM = "vv";
 
@@ -30,7 +25,6 @@ Options:
   [port]           Optional port to listen on (default: 0 = random free port)
   --host <host>    Interface address or hostname to listen on
                    (default: VV_HOST or 127.0.0.1)
-  --no-chrome      Do not inject the navigation bar into viewed pages
   -n, --no-watch   One-shot mode: no live reload; shut down once the pages
                    have been served
   -v, --version    Show version
@@ -45,7 +39,8 @@ The server root is the enclosing git repository (the nearest ancestor
 directory containing .git/), so pages may reference and link to any
 file in the repo. If no .git/ is found, only the first file's own
 directory is served and a warning is printed. Directory URLs (e.g.
-/docs/) show a listing of the viewable files there.
+/docs/) show a listing of the viewable files there, so you can click
+your way between markdown and HTML pages.
 
 Starts a local web server, then opens each file's URL in your browser.
 `;
@@ -73,7 +68,6 @@ function parseArgs(argv: string[]) {
   const envHost = process.env.VV_HOST?.trim();
   let host = (envHost || "127.0.0.1").replace(/^\[|\]$/g, "");
   let watch = true;
-  let chrome = true;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -103,10 +97,6 @@ function parseArgs(argv: string[]) {
       watch = false;
       continue;
     }
-    if (arg === "--no-chrome") {
-      chrome = false;
-      continue;
-    }
     if (arg === "-w" || arg === "--watch") {
       watch = true;
       continue;
@@ -122,7 +112,7 @@ function parseArgs(argv: string[]) {
   }
 
   if (files.length === 0) fail("no file given");
-  return { files, port: port ?? 0, host, watch, chrome };
+  return { files, port: port ?? 0, host, watch };
 }
 
 /** Format a listen host for use as the authority in an HTTP URL. */
@@ -154,7 +144,7 @@ function openUrl(url: string): void {
 }
 
 function main(): void {
-  const { files, port, host, watch, chrome } = parseArgs(process.argv.slice(2));
+  const { files, port, host, watch } = parseArgs(process.argv.slice(2));
 
   const absFiles = files.map((f) => path.resolve(f));
   for (const abs of absFiles) {
@@ -302,17 +292,12 @@ function main(): void {
         const content = await fsp.readFile(filePath, "utf8");
         let body = content;
         if (watch) body = injectScript(body);
-        if (chrome) body = injectChrome(body, renderChrome(root, filePath));
         sendHtml(req, res, body);
         return;
       }
 
       if (isMarkdownFile(filePath)) {
-        const page = buildPageForFile(filePath, { watch });
-        const withChrome = chrome
-          ? injectChrome(page, renderChrome(root, filePath))
-          : page;
-        sendHtml(req, res, withChrome);
+        sendHtml(req, res, buildPageForFile(filePath, { watch }));
         return;
       }
 
