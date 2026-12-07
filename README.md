@@ -44,6 +44,20 @@ It merges two earlier tools, [mdv](../mdv/) (markdown viewer) and
   e.g. `Δ 5m ✓`. Links inside your files work too — a markdown file can link
   to an HTML page and back, because everything is served from the same
   root. `--no-chrome` turns the bar off.
+- **Diff against git:** if the viewed file is tracked in git and an
+  earlier version exists, the bar's **diff button** (the file icon) shows
+  what changed, using [visual-dom-diff](https://github.com/Teamwork/visual-dom-diff)
+  — added text is green, removed text red and struck through, modified
+  text yellow. Both markdown and HTML work; markdown versions are
+  rendered before comparing. Which versions are compared:
+  - working copy differs from the last commit touching the file:
+    `diff(working, last commit)` — labelled `HEAD → uncommitted changes`;
+  - working copy is clean: `diff(last commit, the commit before it)`.
+  Both buttons are always shown and greyed out when they do not apply
+  (file not in git, or no earlier version). If the file changes while a
+  diff is displayed, the page does **not** reload; the **reload button**
+  lights up instead and re-runs the diff when clicked. Clicking the diff
+  button again returns to the live page.
 - **Multiple tabs:** any number of tabs or windows may be open. When
   every page has been gone for 3 seconds, the server exits.
 - `-n` / `--no-watch` is one-shot mode: nothing is injected and the server
@@ -104,8 +118,11 @@ Layout:
 src/
 ├── index.ts   # CLI entry point and HTTP server
 ├── render.ts   # markdown -> GitHub-style HTML
-├── chrome.ts   # directory listings and simple pages (404 etc.)
-├── inject.ts   # the client script injected into pages (websocket, in-place swap)
+├── chrome.ts   # navigation bar (breadcrumb, age, diff buttons) and directory listings
+├── icons.ts    # inline SVG icons (from assets/)
+├── inject.ts   # the client script injected into pages (websocket, in-place swap, diff mode)
+├── git.ts      # finds the two git versions to compare
+├── client/vdd.ts  # browser entry for visual-dom-diff, bundled by esbuild to dist/vdd.js
 ├── watch.ts    # per-page file watching + exit when all pages are gone
 ├── root.ts     # server root discovery (git root)
 └── util.ts     # path resolution, MIME types, HTML escaping

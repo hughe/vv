@@ -8,13 +8,15 @@ import { findServerRoot } from "./root";
 import { CLIENT_SCRIPT, injectScript } from "./inject";
 import { setupWatch } from "./watch";
 import { MIME_TYPES, escapeHtml, resolveUrlPath } from "./util";
-import { buildPageForFile, isHtmlFile, isMarkdownFile } from "./render";
+import { buildPageForFile, isHtmlFile, isMarkdownFile, renderPage } from "./render";
+import { findGitVersions, gitShow } from "./git";
 import {
   injectChrome,
   renderChrome,
   renderDirectoryListing,
   renderListingPage,
 } from "./chrome";
+import type { BarState } from "./chrome";
 
 const PROGRAM = "vv";
 
@@ -210,6 +212,55 @@ function main(): void {
     }, IDLE_SHUTDOWN_MS);
   }
 
+  /** Render one version of a file the way it would be served (no viewer chrome/script). */
+  function renderVersion(filePath: string, content: string): string {
+    if (isMarkdownFile(filePath)) {
+      return renderPage(content, path.basename(filePath), {});
+    }
+    return content;
+  }
+
+  /** Bar state for a file: live client + whether a previous git version exists. */
+  async function barState(filePath: string, content?: string): Promise<BarState> {
+    const live = watch;
+    if (!watch || fallback) return { live, diffAvailable: false };
+    try {
+      const working = content ?? (await fsp.readFile(filePath, "utf8"));
+      const versions = await findGitVersions(root, filePath, working);
+      return { live, diffAvailable: versions.available };
+    } catch {
+      return { live, diffAvailable: false };
+    }
+  }
+
+  /** JSON for the diff client: the previous (A) and current (B) versions, both rendered. */
+  async function versionsPayload(urlPathFile: string): Promise<unknown> {
+    const filePath = resolveUrlPath(urlPathFile, root);
+    if (filePath === null) return { available: false };
+    let working: string;
+    try {
+      working = await fsp.readFile(filePath, "utf8");
+    } catch {
+      return { available: false };
+    }
+    const versions = await findGitVersions(root, filePath, working);
+    if (!versions.available || versions.oldRev === null) return { available: false };
+    const oldContent = await gitShow(root, filePath, versions.oldRev);
+    if (oldContent === null) return { available: false };
+    return {
+      available: true,
+      oldLabel: versions.oldLabel,
+      newLabel: versions.newLabel,
+      oldHtml: renderVersion(filePath, oldContent),
+      newHtml: renderVersion(filePath, working),
+    };
+  }
+
+  function sendJson(res: http.ServerResponse, payload: unknown): void {
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", Connection: "close" });
+    res.end(JSON.stringify(payload));
+  }
+
   function sendHtml(
     req: http.IncomingMessage,
     res: http.ServerResponse,
@@ -246,6 +297,18 @@ function main(): void {
       if (req.method !== "GET" && req.method !== "HEAD") {
         res.writeHead(405, { "Content-Type": "text/plain", Connection: "close" });
         res.end("Method Not Allowed");
+        return;
+      }
+
+      // Viewer endpoints used by the diff buttons.
+      if (urlPath === "/__vv/versions") {
+        const q = new URL(req.url || "/", "http://x").searchParams.get("path") || "";
+        sendJson(res, await versionsPayload(q));
+        return;
+      }
+      if (urlPath === "/__vv/vdd.js") {
+        res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", Connection: "close" });
+        fs.createReadStream(path.join(__dirname, "vdd.js")).pipe(res);
         return;
       }
 
@@ -302,7 +365,7 @@ function main(): void {
         const content = await fsp.readFile(filePath, "utf8");
         let body = content;
         if (watch) body = injectScript(body);
-        if (chrome) body = injectChrome(body, renderChrome(root, filePath));
+        if (chrome) body = injectChrome(body, renderChrome(root, filePath, await barState(filePath, content)));
         sendHtml(req, res, body);
         return;
       }
@@ -310,7 +373,7 @@ function main(): void {
       if (isMarkdownFile(filePath)) {
         const page = buildPageForFile(filePath, { watch });
         const withChrome = chrome
-          ? injectChrome(page, renderChrome(root, filePath))
+          ? injectChrome(page, renderChrome(root, filePath, await barState(filePath)))
           : page;
         sendHtml(req, res, withChrome);
         return;
@@ -349,7 +412,12 @@ function main(): void {
     // WebSocket-based live reload: the injected script connects back,
     // the server watches each viewed file, and the process exits once
     // every page has been gone for 3 seconds (all tabs closed).
-    setupWatch(server, root, (msg) => console.log(`${PROGRAM}: ${msg}`));
+    setupWatch(
+      server,
+      root,
+      (msg) => console.log(`${PROGRAM}: ${msg}`),
+      async (file) => ({ diffAvailable: (await barState(file)).diffAvailable })
+    );
   }
 
   server.on("error", (err) => {

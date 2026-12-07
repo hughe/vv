@@ -28,7 +28,9 @@ export interface WatchHandle {
 export function setupWatch(
   server: http.Server,
   root: string,
-  log: (msg: string) => void
+  log: (msg: string) => void,
+  /** Extra per-file state to attach to messages sent to pages. */
+  fileInfo?: (file: string) => Promise<Record<string, unknown>>
 ): WatchHandle {
   const wss = new WebSocketServer({ server });
 
@@ -76,13 +78,14 @@ export function setupWatch(
     if (debounce.has(file)) return;
     debounce.set(
       file,
-      setTimeout(() => {
+      setTimeout(async () => {
         debounce.delete(file);
         const isDir = file.startsWith("dir:");
         const target = isDir ? file.slice(4) : file;
         const mtimeMs = fileMtimeMs(target);
         if (mtimeMs === null) return; // mid atomic-save rename; ignore
-        const data = JSON.stringify({ type: "changed", mtimeMs });
+        const info = fileInfo ? await fileInfo(target) : {};
+        const data = JSON.stringify({ type: "changed", mtimeMs, ...info });
         let viewers = 0;
         for (const c of clients) {
           if (c.file === target && c.ws.readyState === WebSocket.OPEN) {
@@ -174,6 +177,7 @@ export function setupWatch(
     clients.add(client);
 
     ws.on("message", (raw) => {
+      void (async () => {
       try {
         const msg = JSON.parse(String(raw));
         if (msg.type !== "hello" || typeof msg.path !== "string") return;
@@ -194,11 +198,15 @@ export function setupWatch(
         }
         const mtimeMs = fileMtimeMs(file);
         if (mtimeMs !== null && ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: "ready", mtimeMs }));
+          const info = fileInfo ? await fileInfo(file) : {};
+          if (client.file === file && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "ready", mtimeMs, ...info }));
+          }
         }
       } catch {
         /* ignore malformed messages */
       }
+      })();
     });
 
     ws.on("close", () => {

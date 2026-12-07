@@ -1,13 +1,13 @@
 {
   "name": "vv",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Viewer CLI - renders Markdown and HTML files in a local web server with live reload, navigation between them, and multi-tab support",
   "main": "dist/index.js",
   "bin": {
     "vv": "dist/index.js"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && esbuild src/client/vdd.ts --bundle --format=iife --global-name=VDD --outfile=dist/vdd.js --minify",
     "start": "tsc && node dist/index.js",
     "test": "npm run build && playwright test"
   },
@@ -20,14 +20,18 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "diff-match-patch": "^1.0.5",
     "highlight.js": "^11.10.0",
     "marked": "^15.0.0",
+    "tslib": "^2.9.1",
+    "visual-dom-diff": "^0.7.3",
     "ws": "^8.21.3"
   },
   "devDependencies": {
     "@playwright/test": "^1.59.1",
     "@types/node": "^22.10.0",
     "@types/ws": "^8.18.1",
+    "esbuild": "^0.28.2",
     "typescript": "^5.7.0"
   }
 }

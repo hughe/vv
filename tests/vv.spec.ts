@@ -304,3 +304,112 @@ test("--version and --help", () => {
   expect(h).toContain("VV_HOST");
   expect(h).toContain("--no-watch");
 });
+
+// ── git diff mode ──────────────────────────────────────────────────────────
+
+function makeGitRepo(files: Record<string, string | Buffer>): string {
+  const dir = makeRepo(files, { git: false });
+  git(dir, "init", "-q");
+  return dir;
+}
+
+function git(dir: string, ...args: string[]): void {
+  execFileSync("git", ["-C", dir, "-c", "user.name=test", "-c", "user.email=test@example.com", ...args], { stdio: "ignore" });
+}
+
+function write(dir: string, rel: string, content: string): void {
+  fs.writeFileSync(fspath.join(dir, rel), content);
+}
+
+test("diff button: uncommitted changes vs HEAD (markdown)", async ({ page }) => {
+  const dir = makeGitRepo({ "a.md": "# Title\n\nHello **world**\n\nSame text.\n" });
+  git(dir, "add", "a.md");
+  git(dir, "commit", "-qm", "one");
+  write(dir, "a.md", "# Title\n\nHello **there**\n\nExtra line.\n\nSame text.\n");
+  const server = await startServer([fspath.join(dir, "a.md")]);
+
+  await page.goto(server.url);
+  await expect(page.locator("[data-vv=diff]")).toBeEnabled();
+  await expect(page.locator("[data-vv=rediff]")).toBeDisabled();
+
+  await page.click("[data-vv=diff]");
+  await expect(page.locator("[data-vv=difflabel]")).toHaveText("HEAD → uncommitted changes", { timeout: 10_000 });
+  await expect(await page.locator("ins.vdd-added, .vdd-added").allTextContents()).toContain("there");
+  await expect(await page.locator("del.vdd-removed, .vdd-removed").allTextContents()).toContain("world");
+  // Unchanged text is still there; the bar survives for toggling off.
+  await expect(page.locator("text=Same text.")).toBeVisible();
+  await expect(page.locator("[data-vv=diff]")).toHaveClass(/vv-on/);
+  server.kill();
+});
+
+test("diff button: both versions committed diffs HEAD against the commit before", async ({ page }) => {
+  const dir = makeGitRepo({ "a.md": "# v1\n" });
+  git(dir, "add", "a.md");
+  git(dir, "commit", "-qm", "one");
+  write(dir, "a.md", "# v2\n\nAdded\n");
+  git(dir, "commit", "-qam", "two");
+  const server = await startServer([fspath.join(dir, "a.md")]);
+  await page.goto(server.url);
+  await page.click("[data-vv=diff]");
+  await expect(page.locator("[data-vv=difflabel]")).toHaveText(/^[0-9a-f]{7} → [0-9a-f]{7}$/, { timeout: 10_000 });
+  await expect(await page.locator(".vdd-added").allTextContents()).toContain("Added");
+  server.kill();
+});
+
+test("diff buttons are greyed out when no previous version exists", async ({ page }) => {
+  const dir = makeGitRepo({ "a.md": "# only one version\n" });
+  git(dir, "add", "a.md");
+  git(dir, "commit", "-qm", "one");
+  const server = await startServer([fspath.join(dir, "a.md")]);
+  await page.goto(server.url);
+  await expect(page.locator("[data-vv=diff]")).toBeDisabled();
+  await expect(page.locator("[data-vv=rediff]")).toBeDisabled();
+  server.kill();
+  // Not a git repo at all.
+  const dir2 = makeRepo({ "a.md": "# no git" }, { git: false });
+  const server2 = await startServer([fspath.join(dir2, "a.md")]);
+  await page.goto(server2.url);
+  await expect(page.locator("[data-vv=diff]")).toBeDisabled();
+  server2.kill();
+});
+
+test("diff works for HTML files too", async ({ page }) => {
+  const dir = makeGitRepo({ "a.html": "<html><body><p id='p'>old</p></body></html>" });
+  git(dir, "add", "a.html");
+  git(dir, "commit", "-qm", "one");
+  write(dir, "a.html", "<html><body><p id='p'>new</p></body></html>");
+  const server = await startServer([fspath.join(dir, "a.html")]);
+  await page.goto(server.url);
+  await page.click("[data-vv=diff]");
+  await expect(page.locator(".vdd-added")).toHaveText("new", { timeout: 10_000 });
+  await expect(page.locator(".vdd-removed")).toHaveText("old");
+  server.kill();
+});
+
+test("diff goes stale when the file changes; reload re-diffs; toggle returns to live", async ({ page }) => {
+  const dir = makeGitRepo({ "a.md": "# Title\n\nHello **world**\n" });
+  git(dir, "add", "a.md");
+  git(dir, "commit", "-qm", "one");
+  write(dir, "a.md", "# Title\n\nHello **there**\n");
+  const server = await startServer([fspath.join(dir, "a.md")]);
+  await page.goto(server.url);
+  await page.click("[data-vv=diff]");
+  await expect(page.locator(".vdd-added")).toHaveText("there", { timeout: 10_000 });
+
+  // Change while the diff is shown: no swap, the reload button lights up.
+  write(dir, "a.md", "# Title\n\nHello **everyone**\n");
+  await expect(page.locator("[data-vv=rediff]")).toBeEnabled({ timeout: 15_000 });
+  await expect(page.locator("[data-vv=rediff]")).toHaveClass(/vv-stale/);
+  await expect(page.locator(".vdd-added")).toHaveText("there");
+
+  await page.click("[data-vv=rediff]");
+  await expect(page.locator(".vdd-added")).toHaveText("everyone", { timeout: 10_000 });
+  await expect(page.locator("[data-vv=rediff]")).toBeDisabled();
+
+  // Toggle off: back to the live page, no diff markup.
+  await page.click("[data-vv=diff]");
+  await expect(page.locator(".vdd-added, .vdd-removed")).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.locator("strong")).toHaveText("everyone");
+  await expect(page.locator("[data-vv=difflabel]")).toHaveText("");
+  server.kill();
+});
