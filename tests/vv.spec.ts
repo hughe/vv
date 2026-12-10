@@ -16,6 +16,7 @@ const PNG_1PX = Buffer.from(
 interface ServerHandle {
   proc: ChildProcess;
   url: string;
+  readonly stdout: string;
   readonly stderr: string;
   exited(timeoutMs?: number): Promise<void>;
   /** Resolves true if the process is still running after the delay. */
@@ -29,6 +30,7 @@ function startServer(args: string[], env: Record<string, string> = {}): Promise<
       env: { ...process.env, VV_NO_OPEN: "1", VV_HOST: "", ...env },
       stdio: ["ignore", "pipe", "pipe"],
     });
+    let stdout = "";
     let stderr = "";
     let settled = false;
     const fail = (err: Error) => {
@@ -43,13 +45,17 @@ function startServer(args: string[], env: Record<string, string> = {}): Promise<
       10_000
     );
     proc.stdout!.on("data", (chunk: Buffer) => {
-      const m = chunk.toString().match(/http:\/\/(?:\[[^\]]+\]|[^:/\s]+):\d+\//);
+      stdout += chunk.toString();
+      const m = stdout.match(/http:\/\/(?:\[[^\]]+\]|[^:/\s]+):\d+\//);
       if (m && !settled) {
         settled = true;
         clearTimeout(timeout);
         resolve({
           proc,
           url: m[0],
+          get stdout() {
+            return stdout;
+          },
           get stderr() {
             return stderr;
           },
@@ -220,6 +226,33 @@ test("markdown page reloads on change; HTML swaps in place keeping scroll", asyn
   expect(await p2.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(900);
   expect(await p2.evaluate(() => window.__runs)).toBe(2);
   server.kill();
+});
+
+test("ignores metadata-only file events but reloads an atomic replacement", async ({ page }) => {
+  const dir = makeRepo({ "doc.html": "<h1>one</h1>" });
+  const file = fspath.join(dir, "doc.html");
+  const timestamp = Math.floor(Date.now() / 1000);
+  fs.utimesSync(file, timestamp, timestamp);
+  const server = await startServer([file]);
+  try {
+    await page.goto(server.url);
+    await expect(page.locator(".vv-bar .vv-age")).toHaveText(/^Δ \d+[mhd]$/);
+    const reloadCount = () => (server.stdout.match(/file changed; reloading doc\.html/g) ?? []).length;
+
+    fs.chmodSync(file, 0o600);
+    // Give any metadata notification time to pass through the debounce window.
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(reloadCount()).toBe(0);
+
+    const replacement = fspath.join(dir, "replacement.tmp");
+    fs.writeFileSync(replacement, "<h1>two</h1>");
+    fs.utimesSync(replacement, timestamp, timestamp);
+    fs.renameSync(replacement, file);
+    await expect(page.locator("h1")).toHaveText("two");
+    expect(reloadCount()).toBe(1);
+  } finally {
+    server.kill();
+  }
 });
 
 test("several files open in tabs; exits only when the last one closes", async ({ page, context }) => {

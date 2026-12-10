@@ -63,15 +63,25 @@ export function setupWatch(
   }
 
   // ── file watching, refcounted per viewed file ──────────────────────────
-  const watchers = new Map<string, { count: number; close: () => void }>();
+  const watchers = new Map<string, {
+    count: number;
+    close: () => void;
+    version?: string | null;
+  }>();
   const debounce = new Map<string, NodeJS.Timeout>();
 
-  function fileMtimeMs(file: string): number | null {
+  function statPath(file: string): fs.BigIntStats | null {
     try {
-      return fs.statSync(file).mtimeMs;
+      return fs.statSync(file, { bigint: true });
     } catch {
       return null;
     }
+  }
+
+  function fileVersion(stat: fs.BigIntStats): string {
+    // Ignore access and metadata timestamps. Include the inode so an atomic
+    // replacement is detected even if the new file preserves size and mtime.
+    return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}`;
   }
 
   function trigger(file: string): void {
@@ -82,8 +92,15 @@ export function setupWatch(
         debounce.delete(file);
         const isDir = file.startsWith("dir:");
         const target = isDir ? file.slice(4) : file;
-        const mtimeMs = fileMtimeMs(target);
-        if (mtimeMs === null) return; // mid atomic-save rename; ignore
+        const entry = watchers.get(file);
+        const stat = statPath(target);
+        if (!entry || !stat) return; // no viewer, or mid atomic-save rename
+        if (!isDir) {
+          const version = fileVersion(stat);
+          if (entry.version === version) return;
+          entry.version = version;
+        }
+        const mtimeMs = Number(stat.mtimeNs) / 1e6;
         const info = fileInfo ? await fileInfo(target) : {};
         const data = JSON.stringify({ type: "changed", mtimeMs, ...info });
         let viewers = 0;
@@ -106,6 +123,7 @@ export function setupWatch(
       existing.count++;
       return;
     }
+    const stat = statPath(file);
     const closers: Array<() => void> = [];
     // Watch the file itself...
     try {
@@ -131,16 +149,22 @@ export function setupWatch(
     } catch {
       /* ignore */
     }
-    watchers.set(file, { count: 1, close: () => closers.forEach((c) => c()) });
+    watchers.set(file, {
+      count: 1,
+      close: () => closers.forEach((c) => c()),
+      version: stat ? fileVersion(stat) : null,
+    });
   }
 
   function releaseWatch(file: string): void {
-    const entry = watchers.get(file.startsWith("dir:") ? file : file);
+    const entry = watchers.get(file);
     if (!entry) return;
     entry.count--;
     if (entry.count === 0) {
       entry.close();
       watchers.delete(file);
+      clearTimeout(debounce.get(file));
+      debounce.delete(file);
     }
   }
 
@@ -196,8 +220,9 @@ export function setupWatch(
           if (isDir) acquireDirWatch(file);
           else acquireWatch(file);
         }
-        const mtimeMs = fileMtimeMs(file);
-        if (mtimeMs !== null && ws.readyState === WebSocket.OPEN) {
+        const stat = statPath(file);
+        if (stat && ws.readyState === WebSocket.OPEN) {
+          const mtimeMs = Number(stat.mtimeNs) / 1e6;
           const info = fileInfo ? await fileInfo(file) : {};
           if (client.file === file && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: "ready", mtimeMs, ...info }));
