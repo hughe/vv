@@ -193,18 +193,22 @@ export function renderPage(
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
 <style>
+  :root {
+    --vv-markdown-bg: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --vv-markdown-bg: #0d1117;
+    }
+  }
   body {
     box-sizing: border-box;
-    background-color: #ffffff;
+    background-color: var(--vv-markdown-bg);
     margin: 0;
     padding: 32px;
   }
-  @media (prefers-color-scheme: dark) {
-    body {
-      background-color: #000000;
-    }
-  }
   .markdown-body {
+    background-color: var(--vv-markdown-bg);
     min-width: 200px;
     max-width: 980px;
     margin: 0 auto;

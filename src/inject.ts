@@ -16,7 +16,8 @@
  *   them with visual-dom-diff (/__vv/vdd.js) in the browser and shows the
  *   result. While a diff is shown, file changes do not swap the page;
  *   they mark the diff stale and enable the reload button, which re-diffs.
- *   Toggling the diff button off swaps back to the live page.
+ *   The arrow buttons navigate the rendered changes. Toggling the diff
+ *   button off swaps back to the live page.
  * - If the socket drops (e.g. server restarted), reconnects and retries,
  *   re-sending the "hello" after each reconnect.
  * - When every page has disconnected for 3 seconds the server exits
@@ -41,6 +42,7 @@ export const CLIENT_SCRIPT = `
   var diffStale = false;    // the file changed while the diff is displayed
   var diffAvailable = false; // a previous git version exists
   var diffLabel = "";
+  var currentDiff = null;
 
   function ageText() {
     var minutes = Math.max(0, Math.floor((Date.now() - changedAt) / 60000));
@@ -69,6 +71,12 @@ export const CLIENT_SCRIPT = `
     r.disabled = !(diffMode && diffStale);
     r.classList.toggle("vv-stale", diffMode && diffStale);
     l.textContent = diffMode ? diffLabel : "";
+    var arrows = [q("prevdiff"), q("nextdiff")];
+    for (var i = 0; i < arrows.length; i++) {
+      if (!arrows[i]) continue;
+      arrows[i].hidden = !diffMode;
+      arrows[i].disabled = swapping;
+    }
   }
 
   /** Replace the document with a parsed one, re-running its scripts. */
@@ -76,6 +84,7 @@ export const CLIENT_SCRIPT = `
     var x = window.scrollX;
     var y = window.scrollY;
     originalTitle = doc.title;
+    selectDiff(null);
     document.replaceChild(doc.documentElement, document.documentElement);
     // Recreate scripts so they execute again (adopted scripts do not).
     // Our own injected script is skipped; its socket stays connected.
@@ -91,7 +100,8 @@ export const CLIENT_SCRIPT = `
       n.textContent = s.textContent;
       s.parentNode.replaceChild(n, s);
     }
-    window.scrollTo(x, y);
+    window.scrollTo({ left: x, top: y, behavior: "instant" });
+    refreshDiffSelection();
     updateTitle();
     applyState();
   }
@@ -148,6 +158,90 @@ export const CLIENT_SCRIPT = `
     return doc;
   }
 
+  function diffStops() {
+    var changes = document.querySelectorAll(".vdd-added, .vdd-removed, .vdd-modified");
+    var stops = [];
+    for (var i = 0; i < changes.length; i++) {
+      var el = changes[i];
+      // An added or removed subtree is a single change.
+      if (el.parentElement.closest(".vdd-added, .vdd-removed")) continue;
+      var rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height || getComputedStyle(el).visibility !== "visible") continue;
+      var top = rect.top, bottom = rect.bottom, pair = null;
+      // A text replacement is emitted as adjacent deletion and insertion.
+      if (el.matches("del.vdd-removed") && el.nextSibling === changes[i + 1] &&
+          changes[i + 1].matches("ins.vdd-added")) {
+        pair = changes[++i];
+        var inserted = pair.getBoundingClientRect();
+        if (inserted.width && inserted.height) {
+          top = Math.min(top, inserted.top);
+          bottom = Math.max(bottom, inserted.bottom);
+        }
+      }
+      stops.push({ el: el, pair: pair, top: top, bottom: bottom });
+    }
+    return stops.sort(function (a, b) { return a.top - b.top; });
+  }
+
+  function selectDiff(stop) {
+    if (currentDiff && stop && currentDiff.el === stop.el && currentDiff.pair === stop.pair) return;
+    if (currentDiff) {
+      currentDiff.el.classList.remove("vv-current-diff");
+      if (currentDiff.pair) currentDiff.pair.classList.remove("vv-current-diff");
+    }
+    currentDiff = stop;
+    if (stop) {
+      stop.el.classList.add("vv-current-diff");
+      if (stop.pair) stop.pair.classList.add("vv-current-diff");
+    }
+  }
+
+  function selectedIndex(stops) {
+    function visible(stop) { return stop.bottom > 0 && stop.top < window.innerHeight; }
+    var index = currentDiff ? stops.findIndex(function (stop) {
+      return stop.el === currentDiff.el && visible(stop);
+    }) : -1;
+    return index < 0 ? stops.findIndex(visible) : index;
+  }
+
+  function refreshDiffSelection() {
+    if (!diffMode) return;
+    var stops = diffStops();
+    selectDiff(stops[selectedIndex(stops)] || null);
+  }
+
+  var selectionFrame = 0;
+  function scheduleDiffSelection() {
+    if (!diffMode || selectionFrame) return;
+    selectionFrame = requestAnimationFrame(function () {
+      selectionFrame = 0;
+      refreshDiffSelection();
+    });
+  }
+  window.addEventListener("scroll", scheduleDiffSelection, { passive: true });
+  window.addEventListener("resize", scheduleDiffSelection);
+  document.addEventListener("load", scheduleDiffSelection, true);
+
+  function goToDiff(direction) {
+    var stops = diffStops();
+    var index = selectedIndex(stops);
+    var target;
+    if (index >= 0) {
+      target = stops[index + direction];
+    } else if (direction > 0) {
+      target = stops.find(function (stop) { return stop.top >= window.innerHeight; });
+    } else {
+      for (var j = stops.length - 1; j >= 0; j--) {
+        if (stops[j].bottom <= 0) { target = stops[j]; break; }
+      }
+    }
+    if (!target) return;
+    selectDiff(target);
+    var bar = q("bar");
+    var offset = bar ? bar.getBoundingClientRect().bottom + 8 : 0;
+    window.scrollBy({ top: target.top - offset, behavior: "instant" });
+  }
+
   function showDiff() {
     if (swapping) { whenIdle(showDiff); return; }
     swapping = true;
@@ -165,6 +259,7 @@ export const CLIENT_SCRIPT = `
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (!d.available) {
+          selectDiff(null);
           diffMode = false;
           diffAvailable = false;
           return;
@@ -188,8 +283,9 @@ export const CLIENT_SCRIPT = `
   function exitDiff() {
     diffMode = false;
     diffStale = false;
+    selectDiff(null);
     applyState();
-    swap();
+    whenIdle(swap);
   }
 
 
@@ -233,10 +329,31 @@ export const CLIENT_SCRIPT = `
     if (!t || t === document) return;
     var name = t.getAttribute("data-vv");
     if (name === "diff" && !t.disabled) {
-      if (diffMode) { diffMode = false; diffStale = false; applyState(); whenIdle(swap); }
+      if (diffMode) exitDiff();
       else showDiff();
     }
     if (name === "rediff" && !t.disabled) showDiff();
+    if (diffMode && !t.disabled && (name === "prevdiff" || name === "nextdiff")) {
+      goToDiff(name === "nextdiff" ? 1 : -1);
+    }
+  });
+
+  document.addEventListener("keydown", function (ev) {
+    if (!diffMode || swapping || ev.defaultPrevented || ev.isComposing ||
+        ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    var el = ev.target;
+    if (el.isContentEditable || (el.closest && el.closest("input, textarea, select, [role=textbox]"))) return;
+    if (ev.key === "j" || ev.key === "k") {
+      ev.preventDefault();
+      goToDiff(ev.key === "k" ? 1 : -1);
+    } else if (ev.key === " ") {
+      // Leave Space alone on the viewed page's own interactive controls.
+      if (el.closest && el.closest("button, summary, [role=button]") && !el.closest('[data-vv="bar"]')) return;
+      ev.preventDefault();
+      selectDiff(null);
+      window.scrollBy({ top: window.innerHeight, behavior: "instant" });
+      scheduleDiffSelection();
+    }
   });
 
   window.__vvState = function () {

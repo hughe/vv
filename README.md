@@ -58,7 +58,11 @@ It merges two earlier tools, [mdv](https://github.com/hughe/mdv) (markdown viewe
   (file not in git, or no earlier version). If the file changes while a
   diff is displayed, the page does **not** reload; the **reload button**
   lights up instead and re-runs the diff when clicked. Clicking the diff
-  button again returns to the live page.
+  button again returns to the live page. In diff mode, use **↑** or `j`
+  for the previous change, **↓** or `k` for the next, and **Space** to
+  scroll down one screen. After loading or reloading a diff, navigation
+  starts from the topmost visible change. If none is visible, it jumps
+  to the nearest change in the requested direction.
 - **External links** (absolute URLs such as `https://github.com/…` or
   `mailto:`) in both markdown and HTML pages are rewritten at serve time to
   open in a new tab (`target="_blank" rel="noopener"`); relative links stay

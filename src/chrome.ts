@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { escapeHtml } from "./util";
-import { DIFF_ICON, RELOAD_ICON } from "./icons";
+import { DIFF_ICON, RELOAD_ICON, UP_ICON, DOWN_ICON } from "./icons";
 
 export interface BarState {
   /** Diff against the previous git version is possible. */
@@ -12,7 +12,12 @@ export interface BarState {
 
 /** CSS + markup for the navigation bar; kept inline so it works on any page. */
 const CHROME_STYLE = `<style data-vv="style">.vv-bar{position:fixed;top:8px;left:8px;z-index:2147483647;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;background:#24292f;color:#fff;padding:6px 10px;border-radius:6px;max-width:calc(100vw - 16px);box-shadow:0 1px 4px rgba(0,0,0,.4)}.vv-bar a{color:#8ab4f8;text-decoration:none;margin-right:8px;white-space:nowrap}.vv-bar a:hover{text-decoration:underline}.vv-bar .vv-crumb{color:#bbb;margin-right:8px}.vv-bar .vv-age{margin-left:12px;padding-left:12px;border-left:1px solid #555;color:#ddd;font-variant-numeric:tabular-nums}.vv-bar .vv-light{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:7px;vertical-align:-1px;background:#2ecc40;box-shadow:0 0 0 1px rgba(0,0,0,.25)}.vv-bar .vv-light.vv-off{background:#ff4136}.vv-bar .vv-btn{appearance:none;-webkit-appearance:none;border:0;background:transparent;color:#fff;padding:0;margin:0 0 0 8px;width:18px;height:18px;line-height:1;vertical-align:middle;cursor:pointer;display:inline-flex;align-items:center}.vv-bar .vv-btn:first-of-type{width:30px;justify-content:flex-end;margin-left:12px;padding-left:12px;border-left:1px solid #555}.vv-bar .vv-btn svg{width:18px;height:18px;flex:none;display:block}.vv-bar .vv-btn+.vv-btn{margin-left:4px}.vv-bar .vv-btn:disabled{opacity:.35;cursor:default}.vv-bar .vv-btn.vv-on{color:#8ab4f8}.vv-bar .vv-btn.vv-stale{color:#f0b72f}.vv-bar .vv-label{margin-left:6px;color:#ddd;font-size:12px;vertical-align:middle}
-ins.vdd-added{background:#b5f2c0;text-decoration:none}del.vdd-removed{background:#fbc2c4;color:#8a1c1c}.vdd-added{background:#b5f2c0}.vdd-removed{background:#fbc2c4}.vdd-modified{background:#fff1b8}</style>`;
+.vv-bar .vv-btn[hidden]{display:none}
+/* Diff colors convey meaning; keep them when a reader theme overrides ordinary page colors. */
+:is(.vdd-added,.vdd-removed,.vdd-modified){color-scheme:only light;forced-color-adjust:none;background-color:var(--vv-diff-fill)!important;color:var(--vv-diff-text,#1f2328)!important}
+ins.vdd-added{text-decoration:none}del.vdd-removed{--vv-diff-text:#8a1c1c}
+.vdd-added{--vv-diff-fill:#b5f2c0;--vv-diff-edge:#4a9b60}.vdd-removed{--vv-diff-fill:#fbc2c4;--vv-diff-edge:#d55362}.vdd-modified{--vv-diff-fill:#fff1b8;--vv-diff-edge:#a88623}
+.vdd-added.vv-current-diff{--vv-diff-fill:#8ff0a4}.vdd-removed.vv-current-diff{--vv-diff-fill:#ffabae}.vdd-modified.vv-current-diff{--vv-diff-fill:#ffe47a}.vv-current-diff{outline:1px solid var(--vv-diff-edge)}</style>`;
 
 const VIEWABLE = new Set([".md", ".markdown", ".html", ".htm"]);
 
@@ -52,7 +57,7 @@ export function renderChrome(root: string, absFile: string, state: BarState): st
   }<span class="vv-label" data-vv="difflabel"></span></div>`;
 }
 
-/** The diff toggle and reload buttons; both always shown, disabled when not applicable. */
+/** The diff toggle and reload are always shown; navigation is only shown in diff mode. */
 export function renderBarButtons(state: BarState): string {
   const diffOn = state.live && state.diffAvailable;
   return (
@@ -60,7 +65,9 @@ export function renderBarButtons(state: BarState): string {
     (diffOn ? "" : " disabled") +
     ` aria-pressed="false">${DIFF_ICON}</button>` +
     `<button type="button" class="vv-btn" data-vv="rediff" title="Reload the diff (the file changed)" disabled` +
-    `>${RELOAD_ICON}</button>`
+    `>${RELOAD_ICON}</button>` +
+    `<button type="button" class="vv-btn" data-vv="prevdiff" title="Previous diff (J)" aria-label="Previous diff" aria-keyshortcuts="J" hidden>${UP_ICON}</button>` +
+    `<button type="button" class="vv-btn" data-vv="nextdiff" title="Next diff (K)" aria-label="Next diff" aria-keyshortcuts="K" hidden>${DOWN_ICON}</button>`
   );
 }
 

@@ -136,16 +136,20 @@ test("renders markdown GitHub-style with front matter, highlighting and mermaid"
   server.kill();
 });
 
-test("markdown margins are black in dark mode and white in light mode", async ({ page }) => {
+test("markdown margins match the content background in dark and light mode", async ({ page }) => {
   const dir = makeRepo({ "doc.md": "# hi" });
   const server = await startServer([fspath.join(dir, "doc.md")]);
   try {
     await page.route("https://**/*", (route) => route.abort());
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(server.url);
-    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(0, 0, 0)");
+    for (const selector of ["body", ".markdown-body"]) {
+      await expect(page.locator(selector)).toHaveCSS("background-color", "rgb(13, 17, 23)");
+    }
     await page.emulateMedia({ colorScheme: "light" });
-    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    for (const selector of ["body", ".markdown-body"]) {
+      await expect(page.locator(selector)).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    }
   } finally {
     server.kill();
   }
@@ -437,6 +441,99 @@ test("diff works for HTML files too", async ({ page }) => {
   await expect(page.locator(".vdd-removed")).toHaveText("old");
   server.kill();
 });
+
+for (const ext of ["md", "html"]) {
+  test(`diff arrows navigate visible changes and viewport gaps (${ext})`, async ({ page }) => {
+    const spacer = (height: number) => `<div style="height:${height}px"></div>`;
+    const doc = (word: string) => [
+      spacer(150), `<p id="first">${word} alpha</p>`,
+      spacer(160), `<p id="second">${word} beta</p>`,
+      spacer(950), `<p id="third">${word} gamma</p>`, spacer(1000),
+    ].join("\n\n");
+    const file = `a.${ext}`;
+    const dir = makeGitRepo({ [file]: doc("old") });
+    git(dir, "add", file);
+    git(dir, "commit", "-qm", "one");
+    write(dir, file, doc("new"));
+    const server = await startServer([fspath.join(dir, file)]);
+    try {
+      await page.setViewportSize({ width: 1000, height: 600 });
+      await page.route("https://**/*", (route) => route.abort());
+      await page.goto(server.url);
+      const up = page.getByRole("button", { name: "Previous diff", includeHidden: true });
+      const down = page.getByRole("button", { name: "Next diff", includeHidden: true });
+      const toggle = page.locator("[data-vv=diff]");
+      const reload = page.locator("[data-vv=rediff]");
+      const expectJumpTo = async (id: string) => {
+        const change = page.locator(`#${id} .vdd-added`);
+        const bar = page.locator(".vv-bar");
+        const barBottom = await bar.evaluate((el) => el.getBoundingClientRect().bottom);
+        await expect.poll(async () => (await change.boundingBox())?.y ?? Infinity).toBeLessThan(barBottom + 25);
+        expect((await change.boundingBox())!.y).toBeGreaterThan(barBottom);
+        await expect(page.locator(".vv-current-diff")).toHaveCount(2);
+        await expect(page.locator(`#${id} .vv-current-diff`)).toHaveCount(2);
+      };
+      await expect(up).toBeHidden();
+      await expect(down).toBeHidden();
+      await toggle.click();
+      await expect(page.locator("#first .vdd-added")).toBeInViewport();
+      await expect(page.locator("#second .vdd-added")).toBeInViewport();
+      await expect(page.locator("#first .vdd-added")).toHaveCSS("background-color", "rgb(143, 240, 164)");
+      await expect(page.locator("#first .vdd-removed")).toHaveCSS("background-color", "rgb(255, 171, 174)");
+      await expect(page.locator("#second .vdd-added")).toHaveCSS("background-color", "rgb(181, 242, 192)");
+      await page.emulateMedia({ colorScheme: "dark", forcedColors: "active" });
+      await page.addStyleTag({ content: "ins, del { background: transparent !important; color: inherit !important; }" });
+      await expect(page.locator("#first .vdd-added")).toHaveCSS("background-color", "rgb(143, 240, 164)");
+      await expect(page.locator("#first .vdd-removed")).toHaveCSS("background-color", "rgb(255, 171, 174)");
+      await expect(page.locator("#first .vdd-added")).toHaveCSS("outline-color", "rgb(74, 155, 96)");
+      await expect(page.locator("#first .vdd-removed")).toHaveCSS("outline-color", "rgb(213, 83, 98)");
+      await page.emulateMedia({ colorScheme: "light", forcedColors: "none" });
+      await down.click();
+      await expectJumpTo("second");
+      await down.click();
+      await expectJumpTo("third");
+      await up.click();
+      await expectJumpTo("second");
+
+      // Re-diff with both first and second visible. The old selection was second.
+      await page.evaluate(() => window.scrollTo(0, 0));
+      write(dir, file, doc("fresh"));
+      await expect(reload).toBeEnabled();
+      await reload.click();
+      await expect(page.locator("#second .vdd-added")).toHaveText("fresh");
+      await expect(page.locator("#first .vv-current-diff")).toHaveCount(2);
+      await page.keyboard.press("k");
+      await expectJumpTo("second");
+      await page.keyboard.press("k");
+      await expectJumpTo("third");
+      await page.keyboard.press("j");
+      await expectJumpTo("second");
+      const beforeSpace = await page.evaluate(() => window.scrollY);
+      await page.keyboard.press("Space");
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(beforeSpace + 600);
+
+      // No change in view: look for the nearest change in the requested direction.
+      const scrollToGap = async () => {
+        await page.evaluate(() => window.scrollTo(0, 550));
+        await expect(page.locator("#second .vdd-added")).not.toBeInViewport();
+        await expect(page.locator("#third .vdd-added")).not.toBeInViewport();
+        await expect(page.locator(".vv-current-diff")).toHaveCount(0);
+      };
+      await scrollToGap();
+      await down.click();
+      await expectJumpTo("third");
+      await scrollToGap();
+      await up.click();
+      await expectJumpTo("second");
+      await toggle.click();
+      await expect(up).toBeHidden();
+      await expect(down).toBeHidden();
+      await expect(page.locator(".vv-current-diff")).toHaveCount(0);
+    } finally {
+      server.kill();
+    }
+  });
+}
 
 test("diff goes stale when the file changes; reload re-diffs; toggle returns to live", async ({ page }) => {
   const dir = makeGitRepo({ "a.md": "# Title\n\nHello **world**\n" });
