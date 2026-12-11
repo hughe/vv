@@ -199,6 +199,11 @@ export function renderPage(
     margin: 0;
     padding: 32px;
   }
+  @media (prefers-color-scheme: dark) {
+    body {
+      background-color: #000000;
+    }
+  }
   .markdown-body {
     min-width: 200px;
     max-width: 980px;

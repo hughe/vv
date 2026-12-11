@@ -136,6 +136,21 @@ test("renders markdown GitHub-style with front matter, highlighting and mermaid"
   server.kill();
 });
 
+test("markdown margins are black in dark mode and white in light mode", async ({ page }) => {
+  const dir = makeRepo({ "doc.md": "# hi" });
+  const server = await startServer([fspath.join(dir, "doc.md")]);
+  try {
+    await page.route("https://**/*", (route) => route.abort());
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto(server.url);
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(0, 0, 0)");
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  } finally {
+    server.kill();
+  }
+});
+
 test("--no-chrome omits the navigation bar", async ({ page }) => {
   const dir = makeRepo({ "doc.md": "# hi" });
   const server = await startServer([fspath.join(dir, "doc.md"), "--no-chrome"]);
